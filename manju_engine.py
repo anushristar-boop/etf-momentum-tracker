@@ -43,6 +43,7 @@ FORCE = os.getenv("MANJU_FORCE") == "1"
 IST = ZoneInfo("Asia/Kolkata")
 SL_PCT, TRAIL_PCT, HOLD_RANK, N_SLOTS, TOPN = 0.15, 0.20, 10, 6, 6
 NG_STEP = 1.0
+NG_MIN, NG_MAX = 1.25, 6.25   # same band as the Tradetron strategy
 CONFIRM_LAST = 1504          # e-DIS done must be clicked by 3:04 pm (sales run 3:05 / 3:10 pm)
 SESSION = (920, 1504)        # Tradetron only accepts signals while the market is open
 
@@ -134,6 +135,58 @@ def fmt_units(sym):
     return f"ALL your {sym} units"
 
 
+# ----------------------------------------------------------------------------- unit record
+# st["units"]     = {"A_NIFTYBEES": n, "A_GOLDBEES": n, "B_GOLDBEES": n}   (total units, all multipliers)
+# st["etf_units"] = {symbol: n}   Part B ETFs
+# st["units_est"] = [keys]        units GitHub only estimated (e.g. after a top-up or a buy at 3:05 pm)
+def U(st, key):
+    return int((st.get("units") or {}).get(key, 0))
+
+
+def EU(st, sym):
+    v = (st.get("etf_units") or {}).get(sym)
+    return None if v is None else int(v)
+
+
+def is_est(st, key):
+    return key in (st.get("units_est") or [])
+
+
+def set_units(st, key, n, est):
+    st.setdefault("units", {})[key] = int(max(n, 0))
+    e = set(st.get("units_est") or [])
+    (e.add if est else e.discard)(key)
+    st["units_est"] = sorted(e)
+
+
+def set_etf(st, sym, n, est):
+    if n is None:
+        st.setdefault("etf_units", {}).pop(sym, None)
+    else:
+        st.setdefault("etf_units", {})[sym] = int(n)
+    e = set(st.get("units_est") or [])
+    (e.add if (est and n is not None) else e.discard)("ETF_" + sym)
+    st["units_est"] = sorted(e)
+
+
+def n_txt(n, est):
+    return ("about " if est else "") + f"{n:,}"
+
+
+def mult(st):
+    return max(int(st.get("multiplier") or 1), 1)
+
+
+def safe(n, m):
+    """An estimate plus a small margin (5%, at least one unit per 1X), rounded up to the multiplier."""
+    extra = max(m, int(n * 0.05))
+    return int(-(-(n + extra) // m) * m)
+
+
+def gold_weight(ratio):
+    return min(max((ratio - NG_MIN) / (NG_MAX - NG_MIN), 0.0), 1.0)
+
+
 # ----------------------------------------------------------------------------- the daily decision
 def decide(st, prices, regime, now):
     """Returns (plan, signal_pairs, problem). plan = what to sell today and why."""
@@ -195,9 +248,35 @@ def decide(st, prices, regime, now):
             if r["symbol"] not in held_after:
                 buys.append(r["symbol"])
 
+    # unit estimates (Tradetron works in whole units per 1X, times the multiplier)
+    m = mult(st)
+    est = {"buys": {}, "ng_sell": 0, "ng_buy": 0, "ng_tn": None, "ng_tg": None, "park": None}
+    px = {s: latest(prices[s]) for s in list(st["holdings"]) + buys + ["NIFTYBEES", "GOLDBEES"] if s in prices}
+    sold = {s for s, _ in sells}
+    pb_value = (U(st, "B_GOLDBEES") * pg if gold_sale else 0.0)
+    pb_value += sum((EU(st, s) or 0) * px.get(s, 0) for s in st["holdings"])
+    if buys and pb_value > 0:
+        slot = pb_value / m / N_SLOTS
+        for b in buys:
+            if px.get(b):
+                est["buys"][b] = int(slot / px[b]) * m
+    if month_due and not regime_on and sold:
+        est["park"] = int(sum((EU(st, s) or 0) * px.get(s, 0) for s in sold) / m / pg) * m
+    if ng:
+        nh, gh = U(st, "A_NIFTYBEES") / m, U(st, "A_GOLDBEES") / m
+        ngv, w = nh * pn + gh * pg, gold_weight(ratio)
+        tn, tg = int(ngv * (1 - w) / pn), int(ngv * w / pg)
+        est["ng_tn"], est["ng_tg"] = tn * m, tg * m
+        if ng == "NIFTYBEES":
+            est["ng_sell"], est["ng_buy"] = int(round(nh - tn)) * m, int(round(tg - gh)) * m
+        else:
+            est["ng_sell"], est["ng_buy"] = int(round(gh - tg)) * m, int(round(tn - nh)) * m
+
     plan = {"date": today.isoformat(), "stamp": stamp, "month_due": month_due, "regime_on": regime_on,
             "sells": sells, "gold_sale": gold_sale, "old_gold_by_hand": old_gold_by_hand,
-            "ng": ng, "ratio": round(ratio, 3), "buys": buys, "signal_date": str(sig.date())}
+            "ng": ng, "ratio": round(ratio, 3), "buys": buys, "signal_date": str(sig.date()),
+            "est": est, "b_gold": U(st, "B_GOLDBEES"), "b_gold_est": is_est(st, "B_GOLDBEES"), "mult": m,
+            "etf_units": {s: [EU(st, s), is_est(st, "ETF_" + s)] for s in sold}}
     pairs = T.build_tt_pairs(ranks, regime_on)
     return plan, pairs, None
 
@@ -221,23 +300,33 @@ def needs_confirm(plan):
 def apply_plan(st, plan, now, confirmed):
     """Update GitHub's record the way Tradetron will act this afternoon."""
     sold = {s for s, _ in plan["sells"]}
+    est = plan.get("est") or {}
     if confirmed:
         for s in sold:
             st["holdings"].pop(s, None)
+            set_etf(st, s, None, False)
         if plan["ng"]:
             st["ng_ref"] = plan["ratio"]
+            if est.get("ng_tn") is not None:
+                set_units(st, "A_NIFTYBEES", est["ng_tn"], True)
+                set_units(st, "A_GOLDBEES", est["ng_tg"], True)
         if plan["gold_sale"]:
             st["park_tt"] = False
+            set_units(st, "B_GOLDBEES", 0, False)
     month_done = False
     if plan["month_due"] and (confirmed or not needs_confirm(plan)):
         if not plan["regime_on"]:
             st["park"], st["park_tt"] = True, True
+            if est.get("park"):
+                set_units(st, "B_GOLDBEES", U(st, "B_GOLDBEES") + est["park"], True)
             month_done = True
         else:
             st["park"] = bool(st["park"] and (st["park_tt"] or st["adopt"]))
             if not st["park"]:
                 for b in plan["buys"]:
                     st["holdings"][b] = {"buy_date": now.date().isoformat(), "entry": None}
+                    if b in (est.get("buys") or {}):
+                        set_etf(st, b, est["buys"][b], True)
                 month_done = True
     if month_done:
         st["month_applied"] = plan["stamp"]
@@ -331,12 +420,39 @@ def build_message(plan, now, month_done):
     if plan["ng"]:
         why.append(f"The Nifty:Gold ratio is now {plan['ratio']}, so Part A rebalances between NIFTYBEES and GOLDBEES.")
 
-    sells = [f"• {s}: all units" for s, _ in plan["sells"]]
+    est = plan.get("est") or {}
+    eu = plan.get("etf_units") or {}
+    st_m = int(plan.get("mult") or 1)
+    any_est = False
+    sells, edis = [], []
+    for s, _ in plan["sells"]:
+        n, e = (eu.get(s) or [None, False])
+        if n:
+            sells.append(f"• {s}: all units ({n_txt(n, e)})")
+            edis.append(f"ALL your {s} ({n_txt(n, e)} — use the exact number in {BROKER}'s holdings)")
+        else:
+            sells.append(f"• {s}: all units you hold"); edis.append(f"all your {s}")
     if plan["gold_sale"]:
-        sells.append("• GOLDBEES: Part B's units only (Part A's GOLDBEES stay)")
+        bg, e = plan.get("b_gold") or 0, plan.get("b_gold_est", False)
+        if bg:
+            sells.append(f"• GOLDBEES: {n_txt(bg, e)} units (Part B's gold; Part A's GOLDBEES stay)")
+            edis.append(f"{safe(bg, st_m):,} GOLDBEES" if e else f"{bg:,} GOLDBEES"); any_est |= e
+        else:
+            sells.append("• GOLDBEES: Part B's units only (Part A's GOLDBEES stay)")
+            edis.append("ALL of " + who + "'s GOLDBEES (only Part B's units are sold)")
     if plan["ng"]:
-        sells.append(f"• {plan['ng']}: only the extra units (Tradetron's order shows how many)")
-    buys = [f"• {b}" for b in plan["buys"]] if (sale or plan["old_gold_by_hand"] or plan["regime_on"]) else []
+        q = est.get("ng_sell") or 0
+        sells.append(f"• {plan['ng']}: about {q:,} units (only the extra units)" if q
+                     else f"• {plan['ng']}: only the extra units (Tradetron's order shows how many)")
+        edis.append(f"{safe(q, st_m):,} {plan['ng']}" if q else f"all {plan['ng']}")
+        any_est = True
+    buys = []
+    if sale or plan["old_gold_by_hand"] or plan["regime_on"]:
+        bq = est.get("buys") or {}
+        buys = [f"• {b}: about {bq[b]:,} units" if bq.get(b) else f"• {b}" for b in plan["buys"]]
+        if plan["ng"] and est.get("ng_buy"):
+            other = "GOLDBEES" if plan["ng"] == "NIFTYBEES" else "NIFTYBEES"
+            buys.append(f"• {other}: about {est['ng_buy']:,} units (Part A)")
 
     if sale or plan["old_gold_by_hand"]:
         L += ["", "ACTION NEEDED TODAY" + (" (before 3:00 pm)" if EDIS or plan["old_gold_by_hand"] else "")]
@@ -351,18 +467,17 @@ def build_message(plan, now, month_done):
 
     steps = []
     if sale and EDIS:
-        names = ([f"ALL of {who}'s GOLDBEES"] if plan["gold_sale"] else []) + \
-                [f"all {s}" for s, _ in plan["sells"]] + \
-                ([f"all {plan['ng']}"] if plan["ng"] else [])
-        steps.append(f"In {BROKER}, do e-DIS for " + ", ".join(names) +
-                     ". Only the units shown above are sold; authorising extra does no harm.")
+        steps.append(f"In {BROKER}, do e-DIS for: " + ", ".join(edis) + "."
+                     + (" (GitHub can only estimate this one, so a few extra units are included; "
+                        "authorising extra does no harm.)" if any_est else ""))
         steps.append(f"In GitHub, run '{who}: e-DIS done' (by 3:04 pm).")
     if plan["old_gold_by_hand"]:
         steps.append(f"Sell the client's OLD {OLD:,} GOLDBEES by hand in {BROKER}, then run "
                      f"'Manju: old gold sold' (client {CLIENT}) by 3:04 pm.")
     if sells or buys:
         steps.append(f"At {when}, place the same orders in {BROKER} as Tradetron shows"
-                     + (" (sell first, then buy)." if sells and buys else "."))
+                     + (" (sell first, then buy)." if sells and buys else ".")
+                     + (" Buy quantities are estimates; Tradetron's order has the exact number." if buys else ""))
     if not EDIS and sale:
         steps.insert(0, "No e-DIS needed (DDPI).")
     if steps:
@@ -398,8 +513,17 @@ def mode_confirm(st, now):
     apply_plan(st, plan, now, confirmed=True)
     st["pending"] = None
     when = "3:05 pm" if plan["month_due"] else "3:10 pm"
-    telegram(f"Confirmed. Tradetron will sell at {when} today:\n" + "\n".join(edis_list(plan)) +
-             (("\nThen it buys: " + ", ".join(plan["buys"])) if plan["buys"] and not st["park"] else ""))
+    msg = build_message(plan, now, False) or []
+    keep = []
+    for line in msg[1:]:
+        if line.startswith("Your steps") or line.startswith("If step 2"):
+            break
+        if line.startswith("ACTION NEEDED") or line.startswith("Why:"):
+            continue
+        keep.append(line)
+    telegram(f"{NAME}: e-DIS confirmed at {now:%I:%M %p}".replace(" 0", " ") + ".\n"
+             + "\n".join(keep).strip()
+             + f"\n\nNext: at {when}, place the same orders in {BROKER} as Tradetron shows (sell first, then buy).")
     return True
 
 
@@ -427,6 +551,16 @@ def mode_oldgold(st, now):
     return True
 
 
+def _two_prices():
+    """Latest NIFTYBEES and GOLDBEES prices (for top-up estimates)."""
+    if os.getenv("SCREENER_MOCK") == "1":
+        return 286.62, 115.32
+    import yfinance as yf
+    d = yf.download(["NIFTYBEES.NS", "GOLDBEES.NS"], period="5d", interval="1d", progress=False, auto_adjust=True)
+    c = d["Close"].dropna(how="all").ffill()
+    return float(c["NIFTYBEES.NS"].iloc[-1]), float(c["GOLDBEES.NS"].iloc[-1])
+
+
 def mode_topup(st, now, amount):
     if not in_session(now):
         telegram("'Top-up' must be pressed while the market is open (9:20 am – 3:04 pm). Nothing changed.")
@@ -439,10 +573,28 @@ def mode_topup(st, now, amount):
         telegram("'Top-up' could NOT reach Tradetron. Please press it again.")
         return False
     st.setdefault("topups", []).append({"date": now.date().isoformat(), "amount": int(amount)})
+    # estimate the units Tradetron buys at 3:05 pm (same rule: per 1X, whole units, times the multiplier)
+    added = ""
+    try:
+        pn, pg = _two_prices()
+        m = mult(st)
+        ta = tb = 0.49 * amount / m
+        w = gold_weight(pn / pg)
+        an, agb = int(ta * (1 - w) / pn) * m, int(ta * w / pg) * m
+        set_units(st, "A_NIFTYBEES", U(st, "A_NIFTYBEES") + an, True)
+        set_units(st, "A_GOLDBEES", U(st, "A_GOLDBEES") + agb, True)
+        added = f" Expected buys (estimate): Part A about {an:,} NIFTYBEES + {agb:,} GOLDBEES"
+        if st["park"]:
+            bq = int(tb / pg) * m
+            set_units(st, "B_GOLDBEES", U(st, "B_GOLDBEES") + bq, True)
+            added += f", Part B about {bq:,} GOLDBEES"
+        added += ". Tradetron's orders have the exact numbers."
+    except Exception as e:
+        print(f"Could not estimate top-up units: {e}")
     telegram(f"{NAME}: top-up of ₹{amount:,.0f} noted. At 3:05 pm today Tradetron puts 49% into Part A "
              f"(NIFTYBEES/GOLDBEES as per the ratio) and 49% into Part B "
              f"({'GOLDBEES, regime is OFF' if st['park'] else 'kept as cash until the next monthly rebalance'}); "
-             f"2% stays as cash. Make sure the money is in the {BROKER} account before 3:05 pm.")
+             f"2% stays as cash. Make sure the money is in the {BROKER} account before 3:05 pm." + added)
     return True
 
 

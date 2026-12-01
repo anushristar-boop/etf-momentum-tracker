@@ -2,6 +2,7 @@
   "active": true,
   "adopt": false,
   "client": "Abhishek",
+  "etf_units": {},
   "holdings": {
     "BANKBEES": {
       "buy_date": "2026-12-01",
@@ -60,5 +61,14 @@
       "amount": 58000,
       "date": "2026-11-11"
     }
+  ],
+  "units": {
+    "A_GOLDBEES": 1581,
+    "A_NIFTYBEES": 2397,
+    "B_GOLDBEES": 0
+  },
+  "units_est": [
+    "A_GOLDBEES",
+    "A_NIFTYBEES"
   ]
 }

@@ -1,6 +1,7 @@
 {
   "adopt": false,
   "client": "Manju Rana",
+  "etf_units": {},
   "holdings": {},
   "last_daily": "2026-12-01",
   "last_plan": {
@@ -29,6 +30,8 @@
   "park": true,
   "park_tt": true,
   "pending": {
+    "b_gold": 4906,
+    "b_gold_est": false,
     "buys": [
       "PHARMABEES",
       "PVTBANIETF",
@@ -53,5 +56,11 @@
       "amount": 100000,
       "date": "2026-11-11"
     }
-  ]
+  ],
+  "units": {
+    "A_GOLDBEES": 946,
+    "A_NIFTYBEES": 1771,
+    "B_GOLDBEES": 4906
+  },
+  "units_est": []
 }
