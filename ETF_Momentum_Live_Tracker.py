@@ -656,10 +656,10 @@ def _fill_signal_day(prices, sig):
                 continue
         prices[s] = p
     if from_nse:
-        DATA_NOTES.append(f"Yahoo had no {sig:%d %b} close for {len(from_nse)} ETFs; NSE's official close was used.")
+        DATA_NOTES.append(f"Yahoo was missing {sig:%d %b} prices for {len(from_nse)} ETFs, so NSE's official closing prices were used.")
     if from_prev:
         shown = ", ".join(from_prev[:8]) + (f" and {len(from_prev) - 8} more" if len(from_prev) > 8 else "")
-        DATA_NOTES.append(f"No {sig:%d %b} close anywhere for {len(from_prev)} ETFs; their last earlier close was used: "
+        DATA_NOTES.append(f"No {sig:%d %b} price could be found for {len(from_prev)} ETFs, so their previous closing price was used: "
                           + shown + ".")
     print("[fill] " + " | ".join(DATA_NOTES) if DATA_NOTES else "[fill] nothing filled")
     return sum(1 for p in prices.values() if sig not in p.index)

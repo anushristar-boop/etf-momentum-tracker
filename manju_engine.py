@@ -165,13 +165,13 @@ def decide(st, prices, regime, now):
         peak = float(s.loc[s.index >= pd.Timestamp(h["buy_date"])].max())
         rk = rank_of.get(sym)
         if month_due and not regime_on:
-            sells.append((sym, "regime OFF (Nifty 50 below its 200-DMA) — all ETFs move to GOLDBEES"))
+            sells.append((sym, "Nifty 50 closed the month below its 200-day average, so all Part B ETFs move into GOLDBEES"))
         elif cur <= h["entry"] * (1 - SL_PCT):
-            sells.append((sym, f"stop-loss: {(cur / h['entry'] - 1) * 100:.1f}% from buy price"))
+            sells.append((sym, f"down {abs(cur / h['entry'] - 1) * 100:.1f}% from its buy price (15% stop-loss hit)"))
         elif cur <= peak * (1 - TRAIL_PCT):
-            sells.append((sym, f"trailing stop: {(cur / peak - 1) * 100:.1f}% from its peak"))
+            sells.append((sym, f"down {abs(cur / peak - 1) * 100:.1f}% from its highest price since buying (20% trailing stop hit)"))
         elif month_due and (rk is None or rk > HOLD_RANK):
-            sells.append((sym, f"monthly rotation: rank {rk if rk else 'n/a'} (beyond {HOLD_RANK})"))
+            sells.append((sym, f"monthly ranking: now ranked {rk if rk else 'below the list'}, outside the top {HOLD_RANK}"))
 
     gold_sale = bool(month_due and regime_on and st["park"] and st["park_tt"])
     old_gold_by_hand = bool(month_due and regime_on and st["park"] and st["adopt"])
@@ -292,39 +292,86 @@ def mode_daily(st, now, from_button=False):
     st["last_plan"] = plan
     st["pending"] = plan if (EDIS and needs_confirm(plan)) else None
 
-    lines = [f"{NAME} — {now:%a %d %b %Y}, {now:%H:%M}"]
-    old_line = (f"sell by hand the client's OLD {OLD:,} GOLDBEES in {BROKER} today"
-                + (" (e-DIS needed)" if EDIS else "") + f", then press '{SHORT}: old gold sold' by 3:04 pm.")
-    if needs_confirm(plan) and EDIS:
-        lines += ["", f"SALE TODAY. Please do e-DIS in {BROKER} before 3:00 pm for:"] + edis_list(plan)
-        if plan["old_gold_by_hand"]:
-            lines += ["", "ALSO " + old_line]
-        lines += ["", f"Then press '{SHORT}: e-DIS done' in GitHub (by 3:04 pm).",
-                  "Sales go through at 3:05 pm (monthly) / 3:10 pm (stop-loss, reshuffle). "
-                  "No click = nothing is sold today; I will ask again tomorrow."]
-        if plan["buys"]:
-            lines += ["", "After the sales Tradetron buys: " + ", ".join(plan["buys"])]
-    elif needs_confirm(plan):
-        lines += ["", f"SALE TODAY (DDPI, no e-DIS needed). Tradetron sells at 3:05 pm (monthly) / "
-                  f"3:10 pm (stop-loss, reshuffle). Place the same orders in {BROKER}:"] + edis_list(plan)
-        if plan["old_gold_by_hand"]:
-            lines += ["", "ALSO " + old_line]
-        if plan["buys"]:
-            lines += ["", "After the sales Tradetron buys: " + ", ".join(plan["buys"])]
-    elif plan["old_gold_by_hand"]:
-        lines += ["", "Regime is ON again. Please " + old_line + " Tradetron then buys: " + ", ".join(plan["buys"])]
-    elif plan["month_due"] or month_done:
-        lines += ["", f"Monthly rebalance today at 3:05 pm (no sale" + (", no e-DIS needed" if EDIS else "")
-                  + f"). Regime {'ON' if plan['regime_on'] else 'OFF'}."]
-        if plan["buys"]:
-            lines.append("Tradetron buys: " + ", ".join(plan["buys"]))
-    else:
+    lines = build_message(plan, now, month_done)
+    if lines is None:
         print("No sale today — no Telegram message.")
         return True, plan
     if T.DATA_NOTES:
-        lines += ["", "Data note: " + " ".join(T.DATA_NOTES)]
+        lines += ["", "Note: " + " ".join(T.DATA_NOTES) + " Nothing for you to do about this."]
     telegram("\n".join(lines))
     return True, plan
+
+
+def build_message(plan, now, month_done):
+    """Plain step-by-step Telegram alert. None = nothing to say today."""
+    who = SHORT
+    sale = needs_confirm(plan)
+    monthly = bool(plan["month_due"] or month_done)
+    if not (sale or plan["old_gold_by_hand"] or monthly):
+        return None
+    try:
+        month = datetime.strptime(plan.get("signal_date") or "", "%Y-%m-%d").strftime("%B")
+    except Exception:
+        month = "last month"
+    when = "3:05 pm" if (plan["gold_sale"] or plan["month_due"]) else "3:10 pm"
+    L = [f"{NAME} — {now:%a %d %b %Y}, {now:%I:%M %p}".replace(" 0", " ")]
+
+    # Why
+    why = []
+    if plan["month_due"]:
+        if plan["regime_on"] and (plan["gold_sale"] or plan["old_gold_by_hand"]):
+            why.append(f"Nifty 50 closed {month} ABOVE its 200-day average, so Part B moves out of gold and back into ETFs.")
+        elif plan["regime_on"]:
+            why.append(f"Monthly check: Nifty 50 closed {month} above its 200-day average (regime ON).")
+        else:
+            why.append(f"Monthly check: Nifty 50 closed {month} at or below its 200-day average (regime OFF). "
+                       "Part B stays in GOLDBEES.")
+    for s, reason in plan["sells"]:
+        why.append(f"{s}: {reason}.")
+    if plan["ng"]:
+        why.append(f"The Nifty:Gold ratio is now {plan['ratio']}, so Part A rebalances between NIFTYBEES and GOLDBEES.")
+
+    sells = [f"• {s}: all units" for s, _ in plan["sells"]]
+    if plan["gold_sale"]:
+        sells.append("• GOLDBEES: Part B's units only (Part A's GOLDBEES stay)")
+    if plan["ng"]:
+        sells.append(f"• {plan['ng']}: only the extra units (Tradetron's order shows how many)")
+    buys = [f"• {b}" for b in plan["buys"]] if (sale or plan["old_gold_by_hand"] or plan["regime_on"]) else []
+
+    if sale or plan["old_gold_by_hand"]:
+        L += ["", "ACTION NEEDED TODAY" + (" (before 3:00 pm)" if EDIS or plan["old_gold_by_hand"] else "")]
+    if why:
+        L += ["", ("Why: " if (sale or plan["old_gold_by_hand"]) else "") + " ".join(why)]
+    if sells or buys:
+        L += ["", f"What Tradetron does at {when}:"]
+        if sells:
+            L += ["SELL"] + sells
+        if buys:
+            L += [("then BUY" if sells else "BUY")] + buys
+
+    steps = []
+    if sale and EDIS:
+        names = ([f"ALL of {who}'s GOLDBEES"] if plan["gold_sale"] else []) + \
+                [f"all {s}" for s, _ in plan["sells"]] + \
+                ([f"all {plan['ng']}"] if plan["ng"] else [])
+        steps.append(f"In {BROKER}, do e-DIS for " + ", ".join(names) +
+                     ". Only the units shown above are sold; authorising extra does no harm.")
+        steps.append(f"In GitHub, run '{who}: e-DIS done' (by 3:04 pm).")
+    if plan["old_gold_by_hand"]:
+        steps.append(f"Sell the client's OLD {OLD:,} GOLDBEES by hand in {BROKER}, then run "
+                     f"'Manju: old gold sold' (client {CLIENT}) by 3:04 pm.")
+    if sells or buys:
+        steps.append(f"At {when}, place the same orders in {BROKER} as Tradetron shows"
+                     + (" (sell first, then buy)." if sells and buys else "."))
+    if not EDIS and sale:
+        steps.insert(0, "No e-DIS needed (DDPI).")
+    if steps:
+        L += ["", "Your steps:"] + [f"{i}. {s}" for i, s in enumerate(steps, 1)]
+    if sale and EDIS:
+        L += ["", "If step 2 is not done by 3:04 pm, nothing is sold today and this message comes again tomorrow."]
+    if not (sells or buys or steps):
+        L += ["", "Nothing to do."]
+    return L
 
 
 def mode_confirm(st, now):
