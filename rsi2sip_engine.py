@@ -3,7 +3,7 @@
 # RSI(2) MONTHLY ETF SIP — heads-up the day before, approval button, Telegram
 # Works with the Tradetron strategy "RSI2 Monthly ETF SIP" (16 NSE ETFs, CNC, never sells).
 #
-# Tradetron buys an ETF only on the LAST NSE trading day of the month, 15:15-15:25 IST, when
+# Tradetron buys an ETF only on the LAST NSE trading day of the month, 15:01-15:15 IST, when
 #   (a) last completed month's RSI(2) < 10, (b) this month's RSI(2) > 10, AND
 #   (c) you approved that ETF for this month (this script sends ok_<ETF> = YYYYMM to Tradetron).
 #
@@ -43,7 +43,7 @@ ETFS = ["NIFTYBEES", "BANKBEES", "JUNIORBEES", "MID150BEES", "MOM100", "ALPHA", 
 FIRST = "NIFTYBEES"                  # spec 4.6: NIFTYBEES first, then lowest last-month RSI(2)
 THRESH = 10.0
 BASE_YEAR, BASE_AMT = 2026, 100000   # Rs 1,00,000 per ETF in 2026, +10% a year, rounded to Rs 1,000
-PUSH_WINDOW = (920, 1505)            # approvals are sent to Tradetron only inside this IST window
+PUSH_WINDOW = (920, 1455)            # approvals are sent to Tradetron only inside this IST window
 SPLITS = {}                          # ETF -> True if a unit split happened this month or last month
 
 # NSE trading holidays (weekdays only). Source: Tradetron market calendar / NSE circular.
@@ -299,7 +299,7 @@ def describe(r, amt):
     shares = int(amt // r["price"])
     verdict = ("BUYS if it stays here" if above else "buys ONLY if the price rises")
     return (f"{r['sym']}: last month RSI {r['prev_rsi']:.1f}, now {r['rsi_now']:.1f} → {verdict}.\n"
-            f"   Needs at least Rs {r['trigger']:,.2f} at 3:15 pm (now Rs {r['price']:,.2f}); "
+            f"   Needs at least Rs {r['trigger']:,.2f} at 3:01 pm (now Rs {r['price']:,.2f}); "
             f"about {shares:,} units for {rupees(amt)}")
 
 
@@ -347,7 +347,7 @@ def send_headsup(st, now, ltd):
                   "No money needed, nothing to approve."]
     else:
         lines += [f"Amount per ETF in {today.year}: {rupees(amt)}.",
-                  f"These {len(cand)} ETF(s) may be bought tomorrow between 3:15 and 3:25 pm "
+                  f"These {len(cand)} ETF(s) may be bought tomorrow between 3:01 and 3:15 pm "
                   "(priority order if money is short):", ""]
         for i, r in enumerate(cand, 1):
             lines.append(f"{i}. " + describe(r, amt))
@@ -376,7 +376,7 @@ def push_approvals(st, now, reason):
         if m is not None and not m.get("no_approval_warned") and m.get("candidates"):
             m["no_approval_warned"] = True
             telegram(f"{NAME} — today is the last trading day and you have NOT approved any ETF. Nothing will be "
-                     f"bought at 3:15 pm. To buy, press 'RSI2 SIP: approve' in GitHub before 3:00 pm.")
+                     f"bought at 3:01 pm. To buy, press 'RSI2 SIP: approve' in GitHub before 2:55 pm.")
         print("No approvals to send.")
         return True
     if m.get("pushed"):
@@ -385,12 +385,12 @@ def push_approvals(st, now, reason):
     pairs = [(f"ok_{s}", key) for s in m["approved"]]
     if not tt_send(pairs):
         telegram(f"{NAME} — your approval of {', '.join(m['approved'])} could NOT reach Tradetron. "
-                 "Please press 'RSI2 SIP: approve' again now (before 3:00 pm).")
+                 "Please press 'RSI2 SIP: approve' again now (before 2:55 pm).")
         return False
     m["pushed"] = True
     m["pushed_at"] = now.isoformat(timespec="minutes")
     telegram(f"{NAME} — approval sent to Tradetron ({reason}): {', '.join(m['approved'])}. "
-             f"Tradetron buys each one at 3:15–3:25 pm today only if its RSI(2) is still above 10 then. "
+             f"Tradetron buys each one at 3:01–3:15 pm today only if its RSI(2) is still above 10 then. "
              "You will get Tradetron's own message for every order.")
     return True
 
@@ -430,7 +430,7 @@ def mode_approve(st, now, arg):
     m["pushed"] = False
     amt = amount_for_year(today.year)
     msg = [f"{NAME} — APPROVED for {nice(ltd)}: {', '.join(m['approved'])}.",
-           f"{rupees(amt)} each, up to {rupees(amt * len(m['approved']))} in total if all still qualify at 3:15 pm.",
+           f"{rupees(amt)} each, up to {rupees(amt * len(m['approved']))} in total if all still qualify at 3:01 pm.",
            "Keep that much CASH in Zerodha."]
     hhmm = now.hour * 100 + now.minute
     if is_trading_day(today) and PUSH_WINDOW[0] <= hhmm <= PUSH_WINDOW[1]:
@@ -449,7 +449,7 @@ def mode_status(st, now):
     cand = candidates(rows)
     m = st.get("months", {}).get(str(ym(today)), {})
     lines = [f"{NAME} — status {nice(today)} {now:%H:%M} IST", "",
-             f"Next possible buy day: {nice(ltd)}, 3:15–3:25 pm. Amount per ETF in {today.year}: {rupees(amt)}.",
+             f"Next possible buy day: {nice(ltd)}, 3:01–3:15 pm. Amount per ETF in {today.year}: {rupees(amt)}.",
              f"Approved for this month: {', '.join(m.get('approved', [])) or 'nothing yet'}"
              + (" (sent to Tradetron)" if m.get("pushed") else ""), ""]
     if cand:
@@ -468,11 +468,11 @@ def mode_test(now):
     ok = telegram("TEST MESSAGE — nothing to do, this is only a sample.\n\n"
                   f"{NAME} — heads-up for TOMORROW, Thu 31 Dec 2026 (last trading day of the month)\n\n"
                   "Amount per ETF in 2026: Rs 1,00,000.\n"
-                  "These 2 ETF(s) may be bought tomorrow between 3:15 and 3:25 pm (priority order if money is short):\n\n"
+                  "These 2 ETF(s) may be bought tomorrow between 3:01 and 3:15 pm (priority order if money is short):\n\n"
                   "1. NIFTYBEES: last month RSI 6.2, now 31.5 → BUYS if it stays here.\n"
-                  "   Needs at least Rs 262.40 at 3:15 pm (now Rs 271.10); about 368 units for Rs 1,00,000\n"
+                  "   Needs at least Rs 262.40 at 3:01 pm (now Rs 271.10); about 368 units for Rs 1,00,000\n"
                   "2. PSUBNKBEES: last month RSI 3.9, now 8.7 → buys ONLY if the price rises.\n"
-                  "   Needs at least Rs 81.30 at 3:15 pm (now Rs 80.95); about 1,235 units for Rs 1,00,000\n\n"
+                  "   Needs at least Rs 81.30 at 3:01 pm (now Rs 80.95); about 1,235 units for Rs 1,00,000\n\n"
                   "TO SAY GO: GitHub → Actions → 'RSI2 SIP: approve' → Run workflow → type  all → Run workflow.")
     print("sample sent" if ok else "sample NOT sent")
     return ok
