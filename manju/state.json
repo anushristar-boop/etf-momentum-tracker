@@ -2,26 +2,52 @@
   "adopt": false,
   "client": "Manju Rana",
   "holdings": {},
-  "last_daily": "2026-11-30",
+  "last_daily": "2026-12-01",
   "last_plan": {
-    "buys": [],
-    "date": "2026-11-30",
-    "gold_sale": false,
-    "month_due": false,
+    "buys": [
+      "PHARMABEES",
+      "PVTBANIETF",
+      "MOREALTY",
+      "PSUBNKBEES",
+      "BANKBEES",
+      "TOP10ADD"
+    ],
+    "date": "2026-12-01",
+    "gold_sale": true,
+    "month_due": true,
     "ng": null,
     "old_gold_by_hand": false,
-    "ratio": 2.85,
-    "regime_on": false,
+    "ratio": 2.907,
+    "regime_on": true,
     "sells": [],
-    "signal_date": "2026-10-30",
-    "stamp": 202611
+    "signal_date": "2026-11-30",
+    "stamp": 202612
   },
   "month_applied": 202611,
   "multiplier": 11,
   "ng_ref": 2.1768,
   "park": true,
   "park_tt": true,
-  "pending": null,
+  "pending": {
+    "buys": [
+      "PHARMABEES",
+      "PVTBANIETF",
+      "MOREALTY",
+      "PSUBNKBEES",
+      "BANKBEES",
+      "TOP10ADD"
+    ],
+    "date": "2026-12-01",
+    "gold_sale": true,
+    "month_due": true,
+    "ng": null,
+    "old_gold_by_hand": false,
+    "ratio": 2.907,
+    "regime_on": true,
+    "sells": [],
+    "signal_date": "2026-11-30",
+    "stamp": 202612
+  },
   "topups": [
     {
       "amount": 100000,
