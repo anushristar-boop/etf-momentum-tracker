@@ -137,7 +137,8 @@ def load_prices():
         if c is None or len(c) < MIN_HISTORY:
             dropped += 1
             continue
-        c.index = pd.to_datetime(c.index).tz_localize(None)
+        c.index = pd.to_datetime(c.index).tz_localize(None).normalize()
+        c = c[~c.index.duplicated(keep="last")]
         prices[s] = c.sort_index()
     bench = close_of(BENCH)
     if bench is not None:
@@ -145,8 +146,8 @@ def load_prices():
         bench = bench.sort_index()
     regime = close_of(REGIME_INDEX)
     if regime is not None:
-        regime.index = pd.to_datetime(regime.index).tz_localize(None)
-        regime = regime.sort_index()
+        regime.index = pd.to_datetime(regime.index).tz_localize(None).normalize()
+        regime = regime[~regime.index.duplicated(keep="last")].sort_index()
     print(f"{len(prices)} ETFs loaded, {dropped} dropped (insufficient history)")
     return prices, bench, regime
 
@@ -600,6 +601,70 @@ def build_tt_pairs(ranks, regime_on):
     return pairs
 
 
+DATA_NOTES = []   # notes about filled-in prices, shown in the Telegram alert
+
+
+def _nse_bhavcopy_closes(day):
+    """Official NSE closing prices for one day (equity segment, incl. ETFs). {symbol: close} or {}."""
+    import io, zipfile, requests
+    url = ("https://nsearchives.nseindia.com/content/cm/"
+           f"BhavCopy_NSE_CM_0_0_0_{day:%Y%m%d}_F_0000.csv.zip")
+    hdr = {"User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 "
+                         "(KHTML, like Gecko) Chrome/124.0 Safari/537.36",
+           "Accept": "*/*", "Referer": "https://www.nseindia.com/"}
+    try:
+        r = requests.get(url, headers=hdr, timeout=30)
+        if r.status_code != 200:
+            print(f"[NSE] bhavcopy {day:%Y-%m-%d}: HTTP {r.status_code}")
+            return {}
+        z = zipfile.ZipFile(io.BytesIO(r.content))
+        df = pd.read_csv(z.open(z.namelist()[0]))
+        ser = df["SctySrs"].astype(str).str.strip()
+        df = pd.concat([df[ser != "EQ"], df[ser == "EQ"]])   # the EQ row wins when a symbol appears twice
+        out = {}
+        for sym, px in zip(df["TckrSymb"].astype(str).str.strip(), df["ClsPric"]):
+            try:
+                out[sym] = float(px)
+            except Exception:
+                pass
+        print(f"[NSE] bhavcopy {day:%Y-%m-%d}: {len(out)} closes")
+        return out
+    except Exception as e:
+        print(f"[NSE] bhavcopy {day:%Y-%m-%d} failed: {e}")
+        return {}
+
+
+def _fill_signal_day(prices, sig):
+    """Gives every ETF a close for the signal day: NSE's official close first, else its last close
+    within 5 days before. Returns the number still missing."""
+    missing = [s for s, p in prices.items() if sig not in p.index]
+    if not missing:
+        return 0
+    nse = _nse_bhavcopy_closes(sig)
+    from_nse, from_prev = [], []
+    for s in missing:
+        p = prices[s]
+        if s in nse and nse[s] > 0:
+            p = pd.concat([p[p.index != sig], pd.Series([nse[s]], index=[sig])]).sort_index()
+            from_nse.append(s)
+        else:
+            prev = p[p.index < sig]
+            if len(prev) and (sig - prev.index[-1]).days <= 5:
+                p = pd.concat([p[p.index != sig], pd.Series([float(prev.iloc[-1])], index=[sig])]).sort_index()
+                from_prev.append(f"{s} ({prev.index[-1]:%d %b})")
+            else:
+                continue
+        prices[s] = p
+    if from_nse:
+        DATA_NOTES.append(f"Yahoo had no {sig:%d %b} close for {len(from_nse)} ETFs; NSE's official close was used.")
+    if from_prev:
+        shown = ", ".join(from_prev[:8]) + (f" and {len(from_prev) - 8} more" if len(from_prev) > 8 else "")
+        DATA_NOTES.append(f"No {sig:%d %b} close anywhere for {len(from_prev)} ETFs; their last earlier close was used: "
+                          + shown + ".")
+    print("[fill] " + " | ".join(DATA_NOTES) if DATA_NOTES else "[fill] nothing filled")
+    return sum(1 for p in prices.values() if sig not in p.index)
+
+
 def month_end_signal(prices, regime, now):
     """Ranks + regime as of the last trading day before the current month (IST).
     Returns (signal_date, ranks, regime_on, problem). problem is None when all is well."""
@@ -613,6 +678,9 @@ def month_end_signal(prices, regime, now):
     if (month_start - sig).days > TT_MAX_GAP_DAYS:
         return sig, None, None, f"price history stops at {sig.date()}, too far before {month_start.date()}"
     have = sum(1 for p in prices.values() if sig in p.index)
+    if have < len(prices):
+        _fill_signal_day(prices, sig)
+        have = sum(1 for p in prices.values() if sig in p.index)
     if have < 0.8 * len(prices):
         return sig, None, None, f"only {have} of {len(prices)} ETFs have a price for {sig.date()}"
     reg = regime.loc[:sig]

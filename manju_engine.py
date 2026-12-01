@@ -321,6 +321,8 @@ def mode_daily(st, now, from_button=False):
     else:
         print("No sale today — no Telegram message.")
         return True, plan
+    if T.DATA_NOTES:
+        lines += ["", "Data note: " + " ".join(T.DATA_NOTES)]
     telegram("\n".join(lines))
     return True, plan
 
