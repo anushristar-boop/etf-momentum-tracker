@@ -3,32 +3,7 @@
   "adopt": false,
   "client": "Abhishek",
   "etf_units": {},
-  "holdings": {
-    "BANKBEES": {
-      "buy_date": "2026-12-01",
-      "entry": null
-    },
-    "MOREALTY": {
-      "buy_date": "2026-12-01",
-      "entry": null
-    },
-    "PHARMABEES": {
-      "buy_date": "2026-12-01",
-      "entry": null
-    },
-    "PSUBNKBEES": {
-      "buy_date": "2026-12-01",
-      "entry": null
-    },
-    "PVTBANIETF": {
-      "buy_date": "2026-12-01",
-      "entry": null
-    },
-    "TOP10ADD": {
-      "buy_date": "2026-12-01",
-      "entry": null
-    }
-  },
+  "holdings": {},
   "last_daily": "2026-12-01",
   "last_plan": {
     "buys": [
@@ -50,11 +25,11 @@
     "signal_date": "2026-11-30",
     "stamp": 202612
   },
-  "month_applied": 202612,
+  "month_applied": 202611,
   "multiplier": 17,
   "ng_ref": 2.3453,
-  "park": false,
-  "park_tt": false,
+  "park": true,
+  "park_tt": true,
   "pending": null,
   "topups": [
     {
@@ -65,10 +40,7 @@
   "units": {
     "A_GOLDBEES": 1581,
     "A_NIFTYBEES": 2397,
-    "B_GOLDBEES": 0
+    "B_GOLDBEES": 7259
   },
-  "units_est": [
-    "A_GOLDBEES",
-    "A_NIFTYBEES"
-  ]
+  "units_est": []
 }
