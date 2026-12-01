@@ -1,0 +1,43 @@
+# RSI2 Monthly ETF SIP: daily timer. Does something only on two days a month:
+#  - the trading day BEFORE the last trading day, after 3:40 pm IST: Telegram heads-up (ETFs, amount, priority);
+#  - the LAST trading day, 9:20 am - 3:05 pm IST: sends your approvals to Tradetron.
+# Runs at about 10:00, 12:00, 14:00 and 16:15 IST on weekdays (GitHub often starts timed runs late; that is fine).
+# Press "Run workflow" to run the check now.
+name: "RSI2 SIP: daily check"
+on:
+  schedule:
+    - cron: "30 4,6,8 * * 1-5"
+    - cron: "45 10 * * 1-5"
+  workflow_dispatch:
+permissions:
+  contents: write
+concurrency:
+  group: rsi2sip-state
+  cancel-in-progress: false
+jobs:
+  run:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: Install packages
+        run: pip install yfinance pandas
+      - name: Daily check
+        env:
+          TRADETRON_TOKEN_RSI2SIP: ${{ secrets.TRADETRON_TOKEN_RSI2SIP }}
+          TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+          TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
+        run: python rsi2sip_engine.py daily
+      - name: Save the record
+        if: always()
+        run: |
+          git config user.name "rsi2sip-bot"
+          git config user.email "rsi2sip-bot@users.noreply.github.com"
+          git add rsi2sip/state.json
+          if ! git diff --cached --quiet; then
+            git commit -m "RSI2 SIP record update"
+            for i in 1 2 3; do git pull --rebase -q origin main && git push && break || sleep 5; done
+          fi

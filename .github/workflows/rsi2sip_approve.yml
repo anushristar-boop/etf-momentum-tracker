@@ -1,0 +1,46 @@
+# RSI2 Monthly ETF SIP: say GO for this month-end's buys.
+# Type  all  to approve every ETF in the heads-up, or names such as  NIFTYBEES,GOLDBEES , or  none  to cancel.
+# Press it any time before 3:00 pm on the last trading day. Pressed while the market is open, it reaches Tradetron
+# at once; otherwise it is kept and sent on the last trading day at about 10:00 am.
+name: "RSI2 SIP: approve"
+on:
+  workflow_dispatch:
+    inputs:
+      etfs:
+        description: "all  /  none  /  names, e.g. NIFTYBEES,GOLDBEES"
+        required: true
+        default: "all"
+        type: string
+permissions:
+  contents: write
+concurrency:
+  group: rsi2sip-state
+  cancel-in-progress: false
+jobs:
+  run:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: Install packages
+        run: pip install yfinance pandas
+      - name: Approve
+        env:
+          TRADETRON_TOKEN_RSI2SIP: ${{ secrets.TRADETRON_TOKEN_RSI2SIP }}
+          TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+          TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
+          ETFS: ${{ inputs.etfs }}
+        run: python rsi2sip_engine.py approve "$ETFS"
+      - name: Save the record
+        if: always()
+        run: |
+          git config user.name "rsi2sip-bot"
+          git config user.email "rsi2sip-bot@users.noreply.github.com"
+          git add rsi2sip/state.json
+          if ! git diff --cached --quiet; then
+            git commit -m "RSI2 SIP record update"
+            for i in 1 2 3; do git pull --rebase -q origin main && git push && break || sleep 5; done
+          fi

@@ -1,0 +1,35 @@
+# RSI2 Monthly ETF SIP: sends where every ETF stands now (RSI last month / now, what can buy, approvals)
+# to Telegram. Choose "test" to receive one sample heads-up message instead.
+name: "RSI2 SIP: status or test Telegram"
+on:
+  workflow_dispatch:
+    inputs:
+      what:
+        description: "status = where things stand now; test = one sample message"
+        type: choice
+        options:
+          - status
+          - test
+        default: status
+permissions:
+  contents: write
+concurrency:
+  group: rsi2sip-state
+  cancel-in-progress: false
+jobs:
+  run:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: Install packages
+        run: pip install yfinance pandas
+      - name: Status or test
+        env:
+          TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+          TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
+          WHAT: ${{ inputs.what }}
+        run: python rsi2sip_engine.py "$WHAT"
