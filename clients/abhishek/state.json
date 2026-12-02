@@ -2,10 +2,44 @@
   "active": true,
   "adopt": false,
   "client": "Abhishek",
-  "etf_units": {},
-  "holdings": {},
-  "last_daily": "2026-12-01",
+  "etf_units": {
+    "BANKBEES": 170,
+    "MOREALTY": 1258,
+    "PHARMABEES": 4046,
+    "PSUBNKBEES": 1139,
+    "PVTBANIETF": 3859,
+    "TOP10ADD": 1258
+  },
+  "holdings": {
+    "BANKBEES": {
+      "buy_date": "2026-12-02",
+      "entry": null
+    },
+    "MOREALTY": {
+      "buy_date": "2026-12-02",
+      "entry": null
+    },
+    "PHARMABEES": {
+      "buy_date": "2026-12-02",
+      "entry": null
+    },
+    "PSUBNKBEES": {
+      "buy_date": "2026-12-02",
+      "entry": null
+    },
+    "PVTBANIETF": {
+      "buy_date": "2026-12-02",
+      "entry": null
+    },
+    "TOP10ADD": {
+      "buy_date": "2026-12-02",
+      "entry": null
+    }
+  },
+  "last_daily": "2026-12-02",
   "last_plan": {
+    "b_gold": 7259,
+    "b_gold_est": false,
     "buys": [
       "PHARMABEES",
       "PVTBANIETF",
@@ -14,22 +48,39 @@
       "BANKBEES",
       "TOP10ADD"
     ],
-    "date": "2026-12-01",
+    "date": "2026-12-02",
+    "est": {
+      "buys": {
+        "BANKBEES": 170,
+        "MOREALTY": 1258,
+        "PHARMABEES": 4046,
+        "PSUBNKBEES": 1139,
+        "PVTBANIETF": 3859,
+        "TOP10ADD": 1258
+      },
+      "ng_buy": 0,
+      "ng_sell": 0,
+      "ng_tg": null,
+      "ng_tn": null,
+      "park": null
+    },
+    "etf_units": {},
     "gold_sale": true,
     "month_due": true,
+    "mult": 17,
     "ng": null,
     "old_gold_by_hand": false,
-    "ratio": 2.907,
+    "ratio": 2.88,
     "regime_on": true,
     "sells": [],
     "signal_date": "2026-11-30",
     "stamp": 202612
   },
-  "month_applied": 202611,
+  "month_applied": 202612,
   "multiplier": 17,
   "ng_ref": 2.3453,
-  "park": true,
-  "park_tt": true,
+  "park": false,
+  "park_tt": false,
   "pending": null,
   "topups": [
     {
@@ -40,7 +91,14 @@
   "units": {
     "A_GOLDBEES": 1581,
     "A_NIFTYBEES": 2397,
-    "B_GOLDBEES": 7259
+    "B_GOLDBEES": 0
   },
-  "units_est": []
+  "units_est": [
+    "ETF_BANKBEES",
+    "ETF_MOREALTY",
+    "ETF_PHARMABEES",
+    "ETF_PSUBNKBEES",
+    "ETF_PVTBANIETF",
+    "ETF_TOP10ADD"
+  ]
 }
