@@ -3,11 +3,11 @@
   "capital": 22016,
   "client": "US Gold Ratio (SPY + GLD)",
   "events": [],
-  "last_daily": "2026-12-02",
+  "last_daily": "2026-12-03",
   "last_prices": {
-    "GLD": 334.63,
-    "SPY": 738.48
+    "GLD": 344.23,
+    "SPY": 734.47
   },
-  "last_ratio": 2.2069,
+  "last_ratio": 2.1337,
   "ng_ref": 2.0206
 }
