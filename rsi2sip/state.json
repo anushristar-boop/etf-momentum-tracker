@@ -1,4 +1,14 @@
 {
   "active": true,
-  "months": {}
+  "headsup_sent": "202612",
+  "months": {
+    "202612": {
+      "approved": [],
+      "candidates": [
+        "GOLDBEES"
+      ],
+      "headsup_at": "2026-12-30T16:15+05:30",
+      "pushed": false
+    }
+  }
 }
