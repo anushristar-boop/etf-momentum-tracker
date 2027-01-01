@@ -1,6 +1,7 @@
 {
   "active": true,
   "headsup_sent": "202612",
+  "holiday_warned": "2027-01",
   "months": {
     "202612": {
       "approved": [
